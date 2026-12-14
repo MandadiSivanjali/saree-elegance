@@ -185,9 +185,11 @@ function renderLayout() {
         btn.firstChild.textContent =
             (user.name || user.email || '?').trim().charAt(0).toUpperCase();
 
-               menu.innerHTML =
+                      menu.innerHTML =
             '<p class="account-name"></p>' +
+            (user.role === 'admin' ? '<span class="account-role">Admin</span>' : '') +
             '<a href="/orders">My Orders</a>' +
+            (user.role === 'admin' ? '<a href="/admin">Admin panel</a>' : '') +
             '<button type="button" id="logout-btn">Log out</button>';
         menu.querySelector('.account-name').textContent = user.name || user.email;
 
