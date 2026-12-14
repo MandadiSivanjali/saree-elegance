@@ -15,9 +15,9 @@ export default function LegacyScripts({ page }) {
         document.body.appendChild(s);
       });
 
-   load("/products.js?v=2")
+   load("/products.js?v=3")
       .then(() => page === "about" && load("https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"))
-      .then(() => load("/script.js?v=2"))
+      .then(() => load("/script.js?v=3"))
       .then(() => document.dispatchEvent(new Event("DOMContentLoaded")));
   }, [page]);
 

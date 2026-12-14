@@ -168,6 +168,13 @@ function renderLayout() {
                 </div>
             </div>
         </header>`;
+        (function () {
+    const here = location.pathname + location.search;
+    const onAuthPage = /^\/(login|register)/.test(location.pathname);
+    $('#account-btn').href = onAuthPage
+        ? '/login' + location.search
+        : '/login?next=' + encodeURIComponent(here);
+})();
         fetch('/api/auth/session')
     .then(r => r.json())
     .then(session => {

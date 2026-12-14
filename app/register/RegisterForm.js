@@ -1,10 +1,16 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
+import { getNext, nextQuery } from "../../lib/nextUrl";
 
 export default function RegisterForm() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    setQuery(nextQuery());
+  }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -35,7 +41,7 @@ export default function RegisterForm() {
       }
 
       const result = await signIn("credentials", { email, password, redirect: false });
-      window.location.href = result?.error ? "/login" : "/";
+      window.location.replace(result?.error ? "/login" + nextQuery() : getNext());
     } catch (err) {
       setError("Something went wrong. Please try again.");
       setLoading(false);
@@ -69,7 +75,7 @@ export default function RegisterForm() {
         {loading ? "Creating..." : "Create account"} <span aria-hidden="true">→</span>
       </button>
       {error && <p className="error" role="alert">{error}</p>}
-      <p className="form-note">Already have an account? <a href="/login">Log in</a></p>
+      <p className="form-note">Already have an account? <a href={"/login" + query}>Log in</a></p>
     </form>
   );
 }
