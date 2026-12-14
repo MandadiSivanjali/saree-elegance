@@ -498,11 +498,28 @@ function closeAll() {
     document.body.classList.remove('no-scroll');
 }
 
-function checkout() {
+async function checkout() {
     if (!cart.length) return;
+        let orderId, total;
+    const button = $('#checkout-btn');
+    button.disabled = true;
 
-    const total = $('#sum-total').textContent;
-    const orderId = 'SE' + Math.floor(100000 + Math.random() * 900000);
+    try {
+        const response = await fetch('/api/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cart, coupon })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message);
+        orderId = result.orderId;
+        total = money(result.total);
+    } catch (error) {
+        alert('Unable to place order. Please try again.');
+        return;
+    } finally {
+        button.disabled = false;
+    }
 
     $('#drawer').classList.remove('open');
 

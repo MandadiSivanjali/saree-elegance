@@ -1,5 +1,4 @@
-import fs from "fs";
-import path from "path";
+import getDb from "../../../lib/mongodb";
 
 export async function POST(request) {
   const { name, email, phone, message } = await request.json();
@@ -11,15 +10,14 @@ export async function POST(request) {
     );
   }
 
-  const filePath = path.join(process.cwd(), "messages.json");
-
-  let messages = [];
-  if (fs.existsSync(filePath)) {
-    messages = JSON.parse(fs.readFileSync(filePath, "utf8"));
-  }
-
-  messages.push({ name, email, phone, message, date: new Date().toISOString() });
-  fs.writeFileSync(filePath, JSON.stringify(messages, null, 2));
+  const db = await getDb();
+  await db.collection("messages").insertOne({
+    name: String(name),
+    email: String(email),
+    phone: String(phone || ""),
+    message: String(message),
+    date: new Date(),
+  });
 
   return Response.json(
     { message: "Your message was submitted successfully!" },
