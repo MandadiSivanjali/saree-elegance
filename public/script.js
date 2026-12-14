@@ -116,6 +116,18 @@ function renderLayout() {
                 </div>
 
                 <div class="nav-actions">
+                    <div class="account-wrap" id="account-wrap">
+    <a href="/login" class="icon-btn" id="account-btn"
+       aria-label="Log in" title="Log in">
+        <svg width="20" height="20" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="8" r="4"/>
+            <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>
+        </svg>
+    </a>
+    <div class="account-menu" id="account-menu" hidden></div>
+</div>
 
                     <button class="icon-btn" id="wish-btn"
                             aria-label="Open wishlist">
@@ -156,6 +168,48 @@ function renderLayout() {
                 </div>
             </div>
         </header>`;
+        fetch('/api/auth/session')
+    .then(r => r.json())
+    .then(session => {
+        const user = session && session.user;
+        if (!user) return;
+
+        const wrap = $('#account-wrap');
+        const btn = $('#account-btn');
+        const menu = $('#account-menu');
+
+        btn.href = '#';
+        btn.title = 'Account';
+        btn.setAttribute('aria-label', 'Account menu');
+        btn.innerHTML = '<b class="account-initial"></b>';
+        btn.firstChild.textContent =
+            (user.name || user.email || '?').trim().charAt(0).toUpperCase();
+
+               menu.innerHTML =
+            '<p class="account-name"></p>' +
+            '<a href="/orders">My Orders</a>' +
+            '<button type="button" id="logout-btn">Log out</button>';
+        menu.querySelector('.account-name').textContent = user.name || user.email;
+
+        btn.addEventListener('click', e => {
+            e.preventDefault();
+            menu.hidden = !menu.hidden;
+        });
+        document.addEventListener('click', e => {
+            if (!wrap.contains(e.target)) menu.hidden = true;
+        });
+
+        $('#logout-btn').addEventListener('click', async () => {
+            const { csrfToken } = await (await fetch('/api/auth/csrf')).json();
+            await fetch('/api/auth/signout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams({ csrfToken, callbackUrl: '/' })
+            });
+            location.reload();
+        });
+    })
+    .catch(() => {});
 
     $('#site-footer').innerHTML = `
         <footer class="footer-slim">
@@ -500,28 +554,98 @@ function closeAll() {
 
 async function checkout() {
     if (!cart.length) return;
-        let orderId, total;
-    const button = $('#checkout-btn');
+
+    const session = await fetch('/api/auth/session')
+        .then(r => r.json())
+        .catch(() => null);
+
+    if (!session || !session.user) {
+        window.location.href = '/login';
+        return;
+    }
+
+    showAddressForm(session.user);
+}
+
+function showAddressForm(user) {
+    $('#drawer').classList.remove('open');
+
+    $('#modal').innerHTML = `
+        <button class="close-btn" data-close aria-label="Close">✕</button>
+
+        <form id="address-form" class="address-form" novalidate>
+            <h2>Delivery details</h2>
+            <p class="muted">Where should we send your order?</p>
+
+            <div class="field">
+                <label for="a-name">Full name</label>
+                <input type="text" id="a-name" name="name" autocomplete="name" required>
+            </div>
+            <div class="field">
+                <label for="a-phone">Phone number</label>
+                <input type="tel" id="a-phone" name="phone" placeholder="10-digit mobile number" autocomplete="tel" required>
+            </div>
+            <div class="field">
+                <label for="a-line1">Address</label>
+                <input type="text" id="a-line1" name="line1" placeholder="House no., street, area" autocomplete="street-address" required>
+            </div>
+            <div class="form-row">
+                <div class="field">
+                    <label for="a-city">City</label>
+                    <input type="text" id="a-city" name="city" autocomplete="address-level2" required>
+                </div>
+                <div class="field">
+                    <label for="a-state">State</label>
+                    <input type="text" id="a-state" name="state" autocomplete="address-level1" required>
+                </div>
+            </div>
+            <div class="field">
+                <label for="a-pincode">Pincode</label>
+                <input type="text" id="a-pincode" name="pincode" placeholder="6-digit pincode" inputmode="numeric" autocomplete="postal-code" required>
+            </div>
+
+            <small class="error" id="addr-error" aria-live="polite"></small>
+            <button type="submit" class="btn btn-primary btn-block" id="place-order-btn">Place order</button>
+        </form>`;
+
+    $('#modal').classList.add('open');
+    $('#a-name').value = user.name || '';
+
+    $('#address-form').addEventListener('submit', e => {
+        e.preventDefault();
+        placeOrder(Object.fromEntries(new FormData(e.currentTarget)));
+    });
+}
+
+async function placeOrder(address) {
+    let orderId, total;
+    const button = $('#place-order-btn');
+    const errorBox = $('#addr-error');
     button.disabled = true;
+    errorBox.textContent = '';
 
     try {
         const response = await fetch('/api/orders', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ cart, coupon })
+            body: JSON.stringify({ cart, coupon, address })
         });
         const result = await response.json();
+
+        if (response.status === 401) {
+            window.location.href = '/login';
+            return;
+        }
         if (!response.ok) throw new Error(result.message);
+
         orderId = result.orderId;
         total = money(result.total);
     } catch (error) {
-        alert('Unable to place order. Please try again.');
-        return;
-    } finally {
+        errorBox.textContent =
+            error.message || 'Unable to place order. Please try again.';
         button.disabled = false;
+        return;
     }
-
-    $('#drawer').classList.remove('open');
 
     $('#modal').innerHTML = `
         <button class="close-btn" data-close aria-label="Close">✕</button>
@@ -535,17 +659,13 @@ async function checkout() {
                 Order ID: <b>${orderId}</b>
                 &nbsp;|&nbsp;
                 Amount: <b>${total}</b><br>
-                <small>
-                    (Demo checkout — connect a payment gateway to go live.)
-                </small>
+                <small>We've received your order. Online payment will be added soon.</small>
             </p>
 
             <button class="btn btn-primary" data-close>
                 Continue Shopping
             </button>
         </div>`;
-
-    $('#modal').classList.add('open');
 
     cart = [];
     coupon = '';
