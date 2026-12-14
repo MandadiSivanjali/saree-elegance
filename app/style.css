@@ -2036,3 +2036,29 @@ footer .logo span, .footer-slim .logo span { color: var(--gold-l); }
     border-top: 1px solid var(--line); color: var(--wine-d);
 }
 .order-address { margin: 12px 0 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
+/* ---------- Mobile fixes: account menu + delivery form ---------- */
+
+/* Anchor the account menu to the whole icon group, so it opens
+   inside the screen instead of running off the left edge */
+.nav-actions { position: relative; }
+.account-wrap { position: static; }
+.account-menu {
+    right: 0;
+    left: auto;
+    width: max-content;
+    min-width: 190px;
+    max-width: min(260px, 88vw);
+}
+
+/* Delivery details form */
+.modal { max-height: 90vh; max-height: 90dvh; }
+.address-form { padding: 34px clamp(18px, 5vw, 36px) 28px; }
+.address-form h2 { padding-right: 44px; color: var(--wine-d); }
+.address-form .muted { margin-bottom: 20px; color: var(--muted); font-size: 14px; }
+.address-form .form-row > * { min-width: 0; }
+.address-form .field input { width: 100%; font-size: 16px; }
+.address-form .btn { margin-top: 6px; }
+
+@media (max-width: 520px) {
+    .address-form .form-row { grid-template-columns: 1fr; gap: 0; }
+}
