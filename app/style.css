@@ -2062,3 +2062,8 @@ footer .logo span, .footer-slim .logo span { color: var(--gold-l); }
 @media (max-width: 520px) {
     .address-form .form-row { grid-template-columns: 1fr; gap: 0; }
 }
+/* ---------- Layering: cart, overlay and pop-ups above the nav bar ---------- */
+.overlay { z-index: 1100; }
+.drawer  { z-index: 1200; }
+.modal   { z-index: 1300; }
+.toast   { z-index: 1400; }
