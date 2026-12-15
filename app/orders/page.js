@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "../../auth";
 import getDb from "../../lib/mongodb";
 import LegacyScripts from "../LegacyScripts";
+import ReturnButton from "./ReturnButton";
 
 export const metadata = { title: "My Orders | Saree Elegance" };
 export const dynamic = "force-dynamic";
@@ -37,6 +38,12 @@ export default async function Orders() {
     .find({ userId: session.user.id })
     .sort({ date: -1 })
     .toArray();
+
+  const returns = await db
+    .collection("returns")
+    .find({ userId: session.user.id }, { projection: { _id: 0 } })
+    .toArray();
+  const returnStatus = Object.fromEntries(returns.map((r) => [r.orderId, r.status]));
 
   return (
     <>
@@ -94,6 +101,15 @@ export default async function Orders() {
                         {order.address.city}, {order.address.state} - {order.address.pincode}
                       </p>
                     )}
+
+                    {status === "delivered" &&
+                      (returnStatus[order.orderId] ? (
+                        <p className="order-address">
+                          Return {returnStatus[order.orderId]}
+                        </p>
+                      ) : (
+                        <ReturnButton orderId={order.orderId} />
+                      ))}
                   </article>
                 );
               })

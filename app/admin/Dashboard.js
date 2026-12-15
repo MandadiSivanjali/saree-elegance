@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import AdminPanel from "./AdminPanel";
 import Sarees from "./Sarees";
+import Returns from "./Returns";
 
 const MENU = ["Dashboard", "Orders & Stock", "Sarees", "Returns"];
 const money = (n) => "₹" + Number(n).toLocaleString("en-IN");
@@ -37,36 +38,6 @@ function Overview() {
       {cards.map(([label, value]) => (
         <div key={label}><span>{label}</span><b>{value}</b></div>
       ))}
-    </div>
-  );
-}
-function Returns() {
-  return (
-    <div style={{
-      background: "#fff",
-      border: "1px solid #eaded3",
-      borderRadius: "10px",
-      padding: "28px",
-      color: "#4b2433"
-    }}>
-      <h2 style={{ marginTop: 0 }}>Returns Management</h2>
-
-      <p style={{ color: "#806d73" }}>
-        Customer return requests will appear here.
-      </p>
-
-      <div style={{
-        padding: "22px",
-        background: "#faf6f3",
-        borderRadius: "8px",
-        textAlign: "center"
-      }}>
-        <h3>No return requests to display</h3>
-        <p style={{ color: "#806d73", fontSize: "14px" }}>
-          When customers request a return, you will be able to
-          review and manage those requests here.
-        </p>
-      </div>
     </div>
   );
 }

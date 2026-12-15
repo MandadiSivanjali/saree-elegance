@@ -1,49 +1,50 @@
-import bcrypt from "bcryptjs";
+import { auth } from "../../../auth";
 import getDb from "../../../lib/mongodb";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(request) {
-  const { name, email, password } = await request.json();
-
-  const cleanEmail = String(email || "").trim().toLowerCase();
-  const cleanName = String(name || "").trim();
-
-  if (!cleanName || !cleanEmail || !password) {
-    return Response.json(
-      { message: "Please fill in all required fields." },
-      { status: 400 }
-    );
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) {
+    return Response.json({ message: "Please log in first." }, { status: 401 });
   }
-  if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-    return Response.json({ message: "Enter a valid email." }, { status: 400 });
-  }
-  if (String(password).length < 8) {
-    return Response.json(
-      { message: "Password must be at least 8 characters." },
-      { status: 400 }
-    );
+
+  const { orderId, reason } = await request.json();
+  const text = String(reason || "").trim();
+  if (!orderId || text.length < 5) {
+    return Response.json({ message: "Please tell us the reason." }, { status: 400 });
   }
 
   const db = await getDb();
-  const users = db.collection("users");
-  await users.createIndex({ email: 1 }, { unique: true });
-
-  try {
-    await users.insertOne({
-      name: cleanName,
-      email: cleanEmail,
-      passwordHash: await bcrypt.hash(String(password), 10),
-      role: "customer",
-      createdAt: new Date(),
-    });
-  } catch (error) {
-    if (error.code === 11000) {
-      return Response.json(
-        { message: "An account with this email already exists." },
-        { status: 409 }
-      );
-    }
-    throw error;
+  const order = await db.collection("orders").findOne({ orderId, userId });
+  if (!order) {
+    return Response.json({ message: "Order not found." }, { status: 404 });
+  }
+  if (order.status !== "delivered") {
+    return Response.json(
+      { message: "Returns can be requested only after delivery." },
+      { status: 400 }
+    );
+  }
+  if (await db.collection("returns").findOne({ orderId })) {
+    return Response.json(
+      { message: "A return was already requested for this order." },
+      { status: 409 }
+    );
   }
 
-  return Response.json({ message: "Account created!" }, { status: 201 });
+  await db.collection("returns").insertOne({
+    returnId: "R" + Date.now(),
+    orderId,
+    userId,
+    email: session.user.email,
+    items: order.items,
+    total: order.total,
+    reason: text.slice(0, 500),
+    status: "requested",
+    date: new Date().toISOString(),
+  });
+
+  return Response.json({ ok: true }, { status: 201 });
 }
