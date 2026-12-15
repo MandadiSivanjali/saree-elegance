@@ -1,24 +1,45 @@
+
 import { cookies } from "next/headers";
-import { COOKIE, checkLogin, createToken } from "../../../../lib/adminSession";
+import {
+  COOKIE,
+  checkLogin,
+  createToken,
+} from "../../../../lib/adminSession";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request) {
-  const { username, password } = await request.json();
+  try {
+    const { username, password } = await request.json();
 
-  if (!checkLogin(username, password)) {
-    await new Promise((r) => setTimeout(r, 1000)); // slows down guessing
-    return Response.json({ message: "Wrong username or password." }, { status: 401 });
+    if (!checkLogin(username, password)) {
+      return Response.json(
+        { message: "Incorrect username or password." },
+        { status: 401 }
+      );
+    }
+
+    const token = createToken();
+
+    (await cookies()).set(COOKIE, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 8 * 60 * 60,
+    });
+
+    return Response.json({ ok: true });
+  } catch (error) {
+    console.error("Admin login error:", error);
+
+    return Response.json(
+      { message: "Login failed. Check your server configuration." },
+      { status: 500 }
+    );
   }
-
-  (await cookies()).set(COOKIE, createToken(), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    path: "/",
-    maxAge: 8 * 60 * 60,
-  });
-
-  return Response.json({ ok: true });
 }
+
 export async function DELETE() {
   (await cookies()).delete(COOKIE);
   return Response.json({ ok: true });

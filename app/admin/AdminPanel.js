@@ -1,229 +1,277 @@
+
 "use client";
+
 import { useEffect, useState } from "react";
 
-const STATUSES = ["placed", "paid", "packed", "shipped", "delivered", "cancelled"];
+const ORDER_STATUSES = [
+  "placed",
+  "paid",
+  "packed",
+  "shipped",
+  "delivered",
+  "cancelled",
+];
 
-const money = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
-
-const when = (d) =>
-  new Date(d).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+const money = (value) =>
+  "₹" + Number(value || 0).toLocaleString("en-IN");
 
 export default function AdminPanel() {
-  const [tab, setTab] = useState("orders");
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
-  const [drafts, setDrafts] = useState({});
-  const [notice, setNotice] = useState("");
+  const [stockDrafts, setStockDrafts] = useState({});
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
-  async function load() {
+  async function loadData() {
+    setLoading(true);
+    setError("");
+
     try {
-      const [o, p] = await Promise.all([
-        fetch("/api/admin/orders"),
-        fetch("/api/admin/products"),
+      const [orderRes, productRes] = await Promise.all([
+        fetch("/api/admin/orders", { cache: "no-store" }),
+        fetch("/api/admin/products", { cache: "no-store" }),
       ]);
-      if (!o.ok || !p.ok) throw new Error("load failed");
-      setOrders(await o.json());
-      setProducts(await p.json());
+
+      if (!orderRes.ok || !productRes.ok) {
+        throw new Error("Could not load store data. Please sign in again.");
+      }
+
+      const [orderData, productData] = await Promise.all([
+        orderRes.json(),
+        productRes.json(),
+      ]);
+
+      setOrders(Array.isArray(orderData) ? orderData : []);
+      setProducts(Array.isArray(productData) ? productData : []);
     } catch (err) {
-      setNotice("Could not load data. Please refresh the page.");
+      setError(err.message || "Could not load data.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   useEffect(() => {
-    load();
+    loadData();
   }, []);
 
-  async function changeStatus(orderId, status) {
-    if (
-      status === "cancelled" &&
-      !window.confirm("Cancel this order? The stock will be put back.")
-    ) {
+  async function updateOrder(order, status) {
+    const id = order.id ?? order._id ?? order.orderNumber;
+
+    if (!id) {
+      setError("This order has no usable ID.");
       return;
     }
-    const res = await fetch("/api/admin/orders", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId, status }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setNotice(data.message || "Could not update the order.");
-      return;
+
+    setBusy(String(id));
+    setMessage("");
+    setError("");
+
+    try {
+      const res = await fetch("/api/admin/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) throw new Error(data.message || "Could not update order.");
+
+      setMessage("Order status updated.");
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
     }
-    setNotice(`Order ${orderId} is now "${status}".`);
-    load();
   }
 
-  async function saveStock(id) {
-    const text = String(drafts[id] ?? "").trim();
-    const value = Number(text);
-    if (text === "" || !Number.isInteger(value) || value < 0) {
-      setNotice("Stock must be a whole number, 0 or more.");
+  async function updateStock(product) {
+    const id = product.id ?? product._id;
+    const stock = Number(stockDrafts[id]);
+
+    if (!Number.isInteger(stock) || stock < 0) {
+      setError("Stock must be a whole number of zero or more.");
       return;
     }
-    const res = await fetch("/api/admin/products", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, stock: value }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setNotice(data.message || "Could not save stock.");
-      return;
+
+    setBusy(String(id));
+    setMessage("");
+    setError("");
+
+    try {
+      const res = await fetch("/api/admin/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, stock }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) throw new Error(data.message || "Could not update stock.");
+
+      setMessage("Stock updated.");
+      setStockDrafts((old) => {
+        const next = { ...old };
+        delete next[id];
+        return next;
+      });
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
     }
-    setProducts((list) =>
-      list.map((p) => (p.id === id ? { ...p, stock: value } : p))
-    );
-    setDrafts((d) => {
-      const next = { ...d };
-      delete next[id];
-      return next;
-    });
-    setNotice("Stock saved.");
   }
 
-  const live = orders.filter((o) => o.status !== "cancelled");
-  const revenue = live.reduce((sum, o) => sum + (o.total || 0), 0);
-  const toShip = orders.filter((o) =>
-    ["placed", "paid", "packed"].includes(o.status || "placed")
-  ).length;
-
-  if (loading) return <p className="admin-note">Loading…</p>;
+  if (loading) return <p>Loading store data...</p>;
 
   return (
-    <div className="admin">
-      <div className="admin-stats">
-        <div><span>Orders</span><b>{orders.length}</b></div>
-        <div><span>To ship</span><b>{toShip}</b></div>
-        <div><span>Sales (not cancelled)</span><b>{money(revenue)}</b></div>
-      </div>
+    <div>
+      <style>{`
+        .ap-message { margin: 12px 0; color: #276738; }
+        .ap-error { margin: 12px 0; color: #b42318; }
+        .ap-section { margin: 24px 0; }
+        .ap-table-wrap { overflow-x: auto; background: #fff; border-radius: 12px; }
+        .ap-table { width: 100%; border-collapse: collapse; min-width: 620px; }
+        .ap-table th, .ap-table td { padding: 12px; border-bottom: 1px solid #eee; text-align: left; }
+        .ap-table th { color: #75665e; font-size: 13px; }
+        .ap-table select, .ap-table input { padding: 8px; border: 1px solid #ddd; border-radius: 7px; }
+        .ap-table input { width: 75px; }
+        .ap-save { padding: 8px 12px; border: 0; border-radius: 7px; background: #6e0f2c; color: white; cursor: pointer; }
+        .ap-save:disabled { opacity: .5; cursor: not-allowed; }
+        .ap-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+        .ap-stats > div { padding: 16px; background: white; border: 1px solid #eaded3; border-radius: 12px; }
+        .ap-stats span { display: block; color: #80736b; font-size: 13px; }
+        .ap-stats b { display: block; margin-top: 5px; color: #6e0f2c; font-size: 24px; }
+      `}</style>
 
-      <div className="admin-tabs">
-        <button
-          className={tab === "orders" ? "on" : ""}
-          onClick={() => setTab("orders")}
-        >
-          Orders
-        </button>
-        <button
-          className={tab === "stock" ? "on" : ""}
-          onClick={() => setTab("stock")}
-        >
-          Stock
-        </button>
-      </div>
+      <button className="ap-save" onClick={loadData}>Refresh data</button>
 
-      {notice && <p className="admin-note" role="status">{notice}</p>}
+      {message && <p className="ap-message" role="status">{message}</p>}
+      {error && <p className="ap-error" role="alert">{error}</p>}
 
-      {tab === "orders" &&
-        (orders.length === 0 ? (
-          <p className="admin-note">No orders yet.</p>
+      <section className="ap-section ap-stats">
+        <div><span>Total orders</span><b>{orders.length}</b></div>
+        <div><span>Active orders</span><b>{orders.filter(o => o.status !== "cancelled" && o.status !== "delivered").length}</b></div>
+        <div><span>Total sarees</span><b>{products.length}</b></div>
+        <div><span>Low stock</span><b>{products.filter(p => Number(p.stock) > 0 && Number(p.stock) <= 3).length}</b></div>
+        <div><span>Sold out</span><b>{products.filter(p => Number(p.stock) <= 0).length}</b></div>
+      </section>
+
+      <section className="ap-section">
+        <h2>Orders</h2>
+
+        {orders.length === 0 ? (
+          <p>No orders found.</p>
         ) : (
-          orders.map((order) => {
-            const status = order.status || "placed";
-            return (
-              <article className="order-card" key={order.orderId}>
-                <div className="order-top">
-                  <div>
-                    <b>Order {order.orderId}</b>
-                    <small>
-                      {when(order.date)}
-                      {order.email ? " · " + order.email : " · guest (old order)"}
-                    </small>
-                  </div>
-                  <select
-                    className="status-select"
-                    value={status}
-                    disabled={status === "cancelled"}
-                    onChange={(e) => changeStatus(order.orderId, e.target.value)}
-                    aria-label={"Status of order " + order.orderId}
-                  >
-                    {STATUSES.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
+          <div className="ap-table-wrap">
+            <table className="ap-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Customer</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Update status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order, index) => {
+                  const id = order.id ?? order._id ?? order.orderNumber;
+                  const status = ORDER_STATUSES.includes(order.status)
+                    ? order.status
+                    : "placed";
 
-                <ul className="order-items">
-                  {order.items.map((item) => (
-                    <li key={item.id}>
-                      <span>{item.name} × {item.qty}</span>
-                      <span>{money(item.price * item.qty)}</span>
-                    </li>
-                  ))}
-                </ul>
+                  return (
+                    <tr key={String(id ?? index)}>
+                       <td>{order.orderId || order.orderNumber || order.id || order._id || `Order ${index + 1}`}</td>
+                      <td>
+  {order.address?.name || order.customerName || order.name || order.email || "—"}
+  <br />
+  <small>{order.address?.phone || order.email || ""}</small>
+</td>
+                      <td>{money(order.total)}</td>
+                      <td>{order.status || "placed"}</td>
+                      <td>
+                        <select
+                          value={status}
+                          disabled={busy === String(id)}
+                          onChange={(e) => updateOrder(order, e.target.value)}
+                        >
+                          {ORDER_STATUSES.map((s) => (
+                            <option key={s} value={s}>{s}</option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
-                <div className="order-total">
-                  <span>Total</span>
-                  <b>{money(order.total)}</b>
-                </div>
+      <section className="ap-section">
+        <h2>Saree stock</h2>
 
-                {order.address && (
-                  <p className="order-address">
-                    {order.address.name} · {order.address.phone}<br />
-                    {order.address.line1}, {order.address.city},{" "}
-                    {order.address.state} - {order.address.pincode}
-                  </p>
-                )}
-              </article>
-            );
-          })
-        ))}
+        {products.length === 0 ? (
+          <p>No sarees found.</p>
+        ) : (
+          <div className="ap-table-wrap">
+            <table className="ap-table">
+              <thead>
+                <tr>
+                  <th>Saree</th>
+                  <th>Price</th>
+                  <th>Current stock</th>
+                  <th>New stock</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {products.map((product, index) => {
+                  const id = product.id ?? product._id ?? index;
 
-      {tab === "stock" && (
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr><th>Saree</th><th>Category</th><th>Price</th><th>Stock</th><th></th></tr>
-            </thead>
-            <tbody>
-              {products.map((p) => {
-                const draft = drafts[p.id];
-                const changed = draft !== undefined && String(draft) !== String(p.stock);
-                return (
-                  <tr key={p.id}>
-                    <td>{p.name}</td>
-                    <td>{p.cat}</td>
-                    <td>{money(p.price)}</td>
-                    <td>
-                      <input
-                        type="number"
-                        min="0"
-                        step="1"
-                        inputMode="numeric"
-                        className={"stock-input" + (Number(p.stock) <= 3 ? " low" : "")}
-                        value={draft ?? p.stock ?? 0}
-                        onChange={(e) =>
-                          setDrafts((d) => ({ ...d, [p.id]: e.target.value }))
-                        }
-                        aria-label={"Stock for " + p.name}
-                      />
-                    </td>
-                    <td>
-                      <button
-                        className="btn btn-primary stock-save"
-                        disabled={!changed}
-                        onClick={() => saveStock(p.id)}
-                      >
-                        Save
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                  return (
+                    <tr key={String(id)}>
+                      <td>{product.name || "Unnamed saree"}</td>
+                      <td>{money(product.price)}</td>
+                      <td>{product.stock ?? 0}</td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={stockDrafts[id] ?? String(product.stock ?? 0)}
+                          onChange={(e) =>
+                            setStockDrafts((old) => ({
+                              ...old,
+                              [id]: e.target.value,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td>
+                        <button
+                          className="ap-save"
+                          disabled={busy === String(id)}
+                          onClick={() => updateStock(product)}
+                        >
+                          Save stock
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
