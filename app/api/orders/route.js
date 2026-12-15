@@ -73,7 +73,7 @@ export async function POST(request) {
 
   try {
     for (const [id, qty] of wanted) {
-      const product = await products.findOne({ id });
+      const product = await products.findOne({ id, status: { $nin: ["draft", "removed"] } });
       if (!product) {
         await release();
         return Response.json({ message: "Invalid cart." }, { status: 400 });
